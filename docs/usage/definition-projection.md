@@ -8,7 +8,7 @@
 
 - An administration UI discovers the installed Object, Field, Action, Workflow, Report, Scheduler, Agent, and Business Calendar definitions for diagnostics or navigation.
 - A release investigation compares definition source, schema hash, and projected payload to explain why an expected capability is missing or stale.
-- A failed source refresh marks a projection stale/unavailable instead of presenting yesterday's payload as current truth.
+- A failed source refresh leaves the last committed payload intact while Metadata monitoring marks the real projection call as failed; operators do not infer freshness from row age.
 
 ## Use when
 
@@ -41,7 +41,7 @@ overwriting the winner.
 
 ## Example
 
-An administration page lists minimal installed definitions from several owners and shows source owner, source ID, schema version, definition hash, and provenance. If the Scheduler source refresh fails, the page marks that projection stale/unavailable with its last successful revision rather than claiming it is current. Diagnosis follows the provenance back to Scheduler for correction; Metadata never edits the projected payload or turns catalog presence into compiler authorability.
+An administration page lists minimal installed definitions from several owners and shows source owner, source ID, schema version, definition hash, and provenance. If the Scheduler source refresh fails, the last committed catalog remains readable and Monitor shows the failed sync boundary. A row is called lagging only when a newer immutable version actually exists, not merely because its timestamp is old. Diagnosis follows the provenance back to Scheduler for correction; Metadata never edits the projected payload or turns catalog presence into compiler authorability.
 
 ## Permissions and scope
 

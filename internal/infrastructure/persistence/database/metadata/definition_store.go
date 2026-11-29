@@ -12,27 +12,36 @@ import (
 	shareddefinition "github.com/domainry/domainry-foundation/definition"
 	metadatasdk "github.com/domainry/domainry-metadata-sdk"
 	"github.com/domainry/domainry-metadata-sdk/modulehost"
+	"github.com/domainry/domainry-metadata/internal/monitoringmodel"
 )
 
 // DefinitionStore composes Foundation's shared Definition kernel with
 // Metadata's private localization projection. The shared SQL implementation
 // and its two tables are not owned by this package.
 type DefinitionStore struct {
-	shared   shareddefinition.Store
-	database modulehost.Database
-	dialect  modulehost.Dialect
-	writeMu  *sync.Mutex
+	shared             shareddefinition.Store
+	database           modulehost.Database
+	dialect            modulehost.Dialect
+	writeMu            *sync.Mutex
+	installationID     string
+	projectionObserver monitoringmodel.ProjectionObserver
 }
 
-func NewDefinitionStore(database modulehost.Database, dialect modulehost.Dialect, installationID string) DefinitionStore {
-	return NewDefinitionStoreWithShared(database, dialect, shareddefinition.NewStore(database, dialect, installationID))
+func NewDefinitionStore(database modulehost.Database, dialect modulehost.Dialect, installationID string, observers ...monitoringmodel.ProjectionObserver) DefinitionStore {
+	return NewDefinitionStoreWithShared(database, dialect, shareddefinition.NewStore(database, dialect, installationID), installationID, observers...)
 }
 
-func NewDefinitionStoreWithShared(database modulehost.Database, dialect modulehost.Dialect, shared shareddefinition.Store) DefinitionStore {
-	return DefinitionStore{shared: shared, database: database, dialect: dialect, writeMu: &sync.Mutex{}}
+func NewDefinitionStoreWithShared(database modulehost.Database, dialect modulehost.Dialect, shared shareddefinition.Store, installationID string, observers ...monitoringmodel.ProjectionObserver) DefinitionStore {
+	var observer monitoringmodel.ProjectionObserver
+	if len(observers) > 0 {
+		observer = observers[0]
+	}
+	return DefinitionStore{shared: shared, database: database, dialect: dialect, writeMu: &sync.Mutex{}, installationID: strings.TrimSpace(installationID), projectionObserver: observer}
 }
 
-func (s DefinitionStore) SyncProjection(ctx context.Context, snapshot metadatasdk.ProjectionSnapshot) error {
+func (s DefinitionStore) SyncProjection(ctx context.Context, snapshot metadatasdk.ProjectionSnapshot) (resultErr error) {
+	startedAt := time.Now()
+	defer func() { s.recordProjection(startedAt, resultErr) }()
 	if err := s.validate(); err != nil {
 		return err
 	}
@@ -79,6 +88,12 @@ func (s DefinitionStore) SyncProjection(ctx context.Context, snapshot metadatasd
 	return tx.Commit()
 }
 
+func (s DefinitionStore) recordProjection(startedAt time.Time, err error) {
+	if s.projectionObserver != nil {
+		s.projectionObserver.RecordProjection(time.Since(startedAt), err)
+	}
+}
+
 func projectionApplicationDefinition(snapshot metadatasdk.ProjectionSnapshot) metadatasdk.Definition {
 	defaultLocale := strings.TrimSpace(snapshot.DefaultLocale)
 	if defaultLocale == "" {
@@ -96,7 +111,7 @@ func projectionApplicationDefinition(snapshot metadatasdk.ProjectionSnapshot) me
 }
 
 func (s DefinitionStore) validate() error {
-	if s.database == nil || s.dialect == nil || s.writeMu == nil {
+	if s.database == nil || s.dialect == nil || s.writeMu == nil || s.installationID == "" {
 		return &metadatasdk.Error{Kind: metadatasdk.ErrorKindUnavailable, Code: "metadata.store_unavailable"}
 	}
 	return nil

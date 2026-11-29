@@ -7,18 +7,31 @@ import (
 	"github.com/domainry/domainry-foundation/modulehttp"
 	metadatasdk "github.com/domainry/domainry-metadata-sdk"
 	metadataapplication "github.com/domainry/domainry-metadata/internal/application/metadata"
+	monitoringmodulehost "github.com/domainry/domainry-monitoring-sdk/modulehost"
 )
 
 type Binding struct {
-	definitionStore metadatasdk.DefinitionStore
-	localization    metadatasdk.Localization
-	dictionaries    metadatasdk.Dictionaries
-	projection      metadatasdk.Projection
-	adapters        []modulehttp.Adapter
+	definitionStore    metadatasdk.DefinitionStore
+	localization       metadatasdk.Localization
+	dictionaries       metadatasdk.Dictionaries
+	projection         metadatasdk.Projection
+	adapters           []modulehttp.Adapter
+	monitoringProvider monitoringmodulehost.Provider
 }
 
-func NewBinding(definitionStore metadatasdk.DefinitionStore, localization metadatasdk.Localization, dictionaries metadatasdk.Dictionaries, projection metadatasdk.Projection) (*Binding, error) {
-	return &Binding{definitionStore: definitionStore, localization: localization, dictionaries: dictionaries, projection: projection}, nil
+func NewBinding(definitionStore metadatasdk.DefinitionStore, localization metadatasdk.Localization, dictionaries metadatasdk.Dictionaries, projection metadatasdk.Projection, providers ...monitoringmodulehost.Provider) (*Binding, error) {
+	var provider monitoringmodulehost.Provider
+	if len(providers) > 0 {
+		provider = providers[0]
+	}
+	return &Binding{definitionStore: definitionStore, localization: localization, dictionaries: dictionaries, projection: projection, monitoringProvider: provider}, nil
+}
+
+func (b *Binding) MonitoringProvider() monitoringmodulehost.Provider {
+	if b == nil {
+		return nil
+	}
+	return b.monitoringProvider
 }
 
 func (b *Binding) SetHTTPAdapters(adapters []modulehttp.Adapter) {
@@ -52,3 +65,6 @@ var _ metadatasdk.Binding = (*Binding)(nil)
 var _ metadatasdk.LocalizationProjectionBinding = (*Binding)(nil)
 var _ modulehttp.Provider = (*Binding)(nil)
 var _ actioncontract.Provider = (*Binding)(nil)
+var _ interface {
+	MonitoringProvider() monitoringmodulehost.Provider
+} = (*Binding)(nil)

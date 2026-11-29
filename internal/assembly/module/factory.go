@@ -5,6 +5,7 @@ package moduleassembly
 import (
 	"context"
 	"fmt"
+	"time"
 
 	shareddefinition "github.com/domainry/domainry-foundation/definition"
 	"github.com/domainry/domainry-foundation/modulehttp"
@@ -15,6 +16,8 @@ import (
 	metadataapplication "github.com/domainry/domainry-metadata/internal/application/metadata"
 	metadatadomain "github.com/domainry/domainry-metadata/internal/domain/metadata/service"
 	metadatastore "github.com/domainry/domainry-metadata/internal/infrastructure/persistence/database/metadata"
+	metadatamonitoring "github.com/domainry/domainry-metadata/internal/monitoring"
+	"github.com/domainry/domainry-metadata/internal/monitoringmodel"
 	modulehttptransport "github.com/domainry/domainry-metadata/internal/transport/http/module"
 )
 
@@ -35,7 +38,7 @@ func OpenDefinitionStore(ctx context.Context, application metadatasdk.Applicatio
 	return openDefinitionStore(ctx, application, host)
 }
 
-func openDefinitionStore(ctx context.Context, application metadatasdk.ApplicationRef, host modulehost.Host) (metadatastore.DefinitionStore, error) {
+func openDefinitionStore(ctx context.Context, application metadatasdk.ApplicationRef, host modulehost.Host, observers ...monitoringmodel.ProjectionObserver) (metadatastore.DefinitionStore, error) {
 	if err := application.Validate(); err != nil {
 		return metadatastore.DefinitionStore{}, err
 	}
@@ -53,19 +56,29 @@ func openDefinitionStore(ctx context.Context, application metadatasdk.Applicatio
 	if err := host.Migrations().ApplyOwnedMigrations(ctx, metadatastore.MigrationOwner, migrations); err != nil {
 		return metadatastore.DefinitionStore{}, fmt.Errorf("apply Metadata Module migrations: %w", err)
 	}
-	store := metadatastore.NewDefinitionStoreWithShared(host.Database(), host.Dialect(), shared)
+	store := metadatastore.NewDefinitionStoreWithShared(host.Database(), host.Dialect(), shared, application.InstallationID, observers...)
 	return store, nil
 }
 
 func (*Factory) OpenModule(ctx context.Context, application metadatasdk.ApplicationRef, host modulehost.Host) (metadatasdk.Binding, error) {
-	store, err := openDefinitionStore(ctx, application, host)
+	runtimeState := metadatamonitoring.NewRuntimeState()
+	store, err := openDefinitionStore(ctx, application, host, runtimeState)
 	if err != nil {
 		return nil, err
 	}
 	definitions := metadataapplication.NewDefinitionApplicationService(store)
 	localization := metadataapplication.NewLocalizationApplicationService(store, definitions)
 	dictionaries := metadatadomain.NewDictionaryService(definitions, localization)
-	binding, err := metadatasdkadapter.NewBinding(definitions, localization, dictionaries, definitions)
+	provider, err := metadatamonitoring.NewProvider(metadatamonitoring.Sources{
+		Persistence: store,
+		Runtime: func() monitoringmodel.RuntimeSnapshot {
+			return runtimeState.Snapshot(time.Now().UTC())
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	binding, err := metadatasdkadapter.NewBinding(definitions, localization, dictionaries, definitions, provider)
 	if err != nil {
 		return nil, err
 	}

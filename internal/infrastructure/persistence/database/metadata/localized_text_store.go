@@ -12,7 +12,9 @@ import (
 	"github.com/domainry/domainry-orm/query"
 )
 
-func (s DefinitionStore) ReplaceResource(ctx context.Context, snapshot metadatasdk.LocalizedTextResourceSnapshot) error {
+func (s DefinitionStore) ReplaceResource(ctx context.Context, snapshot metadatasdk.LocalizedTextResourceSnapshot) (resultErr error) {
+	startedAt := time.Now()
+	defer func() { s.recordProjection(startedAt, resultErr) }()
 	if err := s.validate(); err != nil {
 		return err
 	}

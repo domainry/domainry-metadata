@@ -34,6 +34,21 @@ version and projection identity are installation-scoped by the embedding host,
 while localized-text SQL always carries `workspace_id`. The authenticated
 dictionary-items route remains the deliberate public product-read exception.
 
+## Monitoring ownership
+
+Metadata contributes a typed monitoring provider to the host Runtime. It
+reports only evidence the current persistence model can prove: active catalog
+rows lagging a newer immutable definition version, current catalog rows whose
+version identity/schema/hash/payload no longer matches immutable history, and
+five-minute success/latency outcomes from real source-snapshot or localized-text
+projection calls.
+
+The age of an unchanged definition is deliberately not called lag. Static
+code-owned definitions can remain correct indefinitely, and the current SDK
+does not publish an external expected revision before sync. A failed startup
+sync that terminates Runtime is therefore also covered by target/process-down;
+Metadata never invents an expected revision or a background projection queue.
+
 ## Verification
 
 ```sh

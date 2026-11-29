@@ -9,6 +9,7 @@ import (
 	"github.com/domainry/domainry-foundation/modulehttp"
 	metadatasdk "github.com/domainry/domainry-metadata-sdk"
 	"github.com/domainry/domainry-metadata-sdk/modulehost"
+	monitoringmodulehost "github.com/domainry/domainry-monitoring-sdk/modulehost"
 	_ "modernc.org/sqlite"
 )
 
@@ -67,6 +68,25 @@ func TestFactoryComposesLayeredModuleAndUsesHostMigrationRegistrar(t *testing.T)
 	}
 	if binding.Definitions() == nil || binding.Localization() == nil || binding.Dictionaries() == nil || binding.Projection() == nil {
 		t.Fatal("Metadata Binding business ports are incomplete")
+	}
+	monitoringBridge, ok := binding.(interface {
+		MonitoringProvider() monitoringmodulehost.Provider
+	})
+	if !ok || monitoringBridge.MonitoringProvider() == nil {
+		t.Fatal("Metadata Binding monitoring provider is unavailable")
+	}
+	if err := binding.Projection().Sync(t.Context(), metadatasdk.ProjectionSnapshot{Owner: metadatasdk.DefinitionOwnerIdentity, SchemaVersion: "1", SourceKind: "test", SourceID: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	observation, err := monitoringBridge.MonitoringProvider().Observe(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := observation.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if len(observation.SLOInputs) != 1 || observation.SLOInputs[0].Total == nil || *observation.SLOInputs[0].Total != 1 {
+		t.Fatalf("Metadata projection monitoring=%+v", observation)
 	}
 	provider, ok := binding.(interface{ HTTPAdapters() []modulehttp.Adapter })
 	if !ok || len(provider.HTTPAdapters()) != 1 {
