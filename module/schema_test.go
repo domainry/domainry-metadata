@@ -10,11 +10,12 @@ func TestModulePublishesCanonicalMetadataMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(migrations) != 1 || len(migrations[0].Statements) != 1 {
+	if len(migrations) != 1 || len(migrations[0].Statements) != 2 {
 		t.Fatalf("Metadata migrations=%#v", migrations)
 	}
+	joined := strings.Join(migrations[0].Statements, "\n")
 	for _, table := range OwnedTables() {
-		if !strings.Contains(migrations[0].Statements[0], `CREATE TABLE IF NOT EXISTS "`+table+`"`) {
+		if !strings.Contains(joined, `CREATE TABLE IF NOT EXISTS "`+table+`"`) {
 			t.Fatalf("canonical Metadata migration omits %s", table)
 		}
 	}

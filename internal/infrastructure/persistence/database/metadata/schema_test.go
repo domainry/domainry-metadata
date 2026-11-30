@@ -66,12 +66,12 @@ func TestSchemaOwnershipMatchesEveryFreshMetadataTableAndPrimaryKey(t *testing.T
 	}
 }
 
-func TestMetadataMigrationOwnsOnlyLocalization(t *testing.T) {
+func TestMetadataMigrationOwnsLocalizationAndProjectionTraceSelectors(t *testing.T) {
 	migrations, err := SchemaMigrations("sqlite", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(migrations) != 1 || migrations[0].Version != 1 || migrations[0].Name != "metadata_localization" {
+	if len(migrations) != 1 || migrations[0].Version != 1 || migrations[0].Name != "metadata_state" || len(migrations[0].Statements) != 2 {
 		t.Fatalf("migrations=%#v", migrations)
 	}
 	database, err := sql.Open("sqlite", ":memory:")
@@ -105,7 +105,7 @@ func TestMetadataMigrationOwnsOnlyLocalization(t *testing.T) {
 		}
 	}
 	var metadataTableCount int
-	if err := database.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name LIKE '_metadata_%'`).Scan(&metadataTableCount); err != nil || metadataTableCount != 1 {
+	if err := database.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name LIKE '_metadata_%'`).Scan(&metadataTableCount); err != nil || metadataTableCount != 2 {
 		t.Fatalf("metadata table count=%d err=%v", metadataTableCount, err)
 	}
 	for _, migration := range migrations {
@@ -115,20 +115,26 @@ func TestMetadataMigrationOwnsOnlyLocalization(t *testing.T) {
 	}
 }
 
-func TestMetadataLocalizationSchemaRendersForEverySupportedORMDialect(t *testing.T) {
+func TestMetadataSchemaRendersForEverySupportedORMDialect(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres", "mysql"} {
 		t.Run(driver, func(t *testing.T) {
 			migrations, err := SchemaMigrations(driver, "metadata_scope")
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(migrations) != 1 || len(migrations[0].Statements) != 1 {
+			if len(migrations) != 1 || len(migrations[0].Statements) != 2 {
 				t.Fatalf("migrations=%#v", migrations)
 			}
 			localizationDDL := migrations[0].Statements[0]
 			for _, requiredFragment := range []string{"_metadata_localized_texts", "workspace_id", "entity_type", "entity_key", "property", "locale"} {
 				if !strings.Contains(localizationDDL, requiredFragment) {
 					t.Fatalf("%s localization DDL missing %q: %s", driver, requiredFragment, localizationDDL)
+				}
+			}
+			traceDDL := migrations[0].Statements[1]
+			for _, requiredFragment := range []string{TraceExecutionTableName, "installation_id", "trace_execution_id", "source_kind", "source_id", "projected_definition_count"} {
+				if !strings.Contains(traceDDL, requiredFragment) {
+					t.Fatalf("%s trace DDL missing %q: %s", driver, requiredFragment, traceDDL)
 				}
 			}
 		})
@@ -392,6 +398,10 @@ func TestProjectionParticipatesInHostTransaction(t *testing.T) {
 	var localized int
 	if err := database.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM _metadata_localized_texts`).Scan(&localized); err != nil || localized != 0 {
 		t.Fatalf("rolled-back localized rows=%d err=%v", localized, err)
+	}
+	var traceExecutions int
+	if err := database.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM _metadata_trace_executions`).Scan(&traceExecutions); err != nil || traceExecutions != 0 {
+		t.Fatalf("rolled-back trace rows=%d err=%v", traceExecutions, err)
 	}
 }
 

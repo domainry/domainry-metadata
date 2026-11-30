@@ -75,6 +75,9 @@ func TestFactoryComposesLayeredModuleAndUsesHostMigrationRegistrar(t *testing.T)
 	if !ok || monitoringBridge.MonitoringProvider() == nil {
 		t.Fatal("Metadata Binding monitoring provider is unavailable")
 	}
+	if _, ok := monitoringBridge.MonitoringProvider().(monitoringmodulehost.TraceDetailResolver); !ok {
+		t.Fatal("Metadata Binding monitoring bridge does not expose source-owned Trace details")
+	}
 	if err := binding.Projection().Sync(t.Context(), metadatasdk.ProjectionSnapshot{Owner: metadatasdk.DefinitionOwnerIdentity, SchemaVersion: "1", SourceKind: "test", SourceID: "test"}); err != nil {
 		t.Fatal(err)
 	}

@@ -52,12 +52,16 @@ func (s DefinitionStore) SyncProjection(ctx context.Context, snapshot metadatasd
 	snapshot.SchemaVersion = strings.TrimSpace(snapshot.SchemaVersion)
 	snapshot.SourceKind = strings.TrimSpace(snapshot.SourceKind)
 	snapshot.SourceID = strings.TrimSpace(snapshot.SourceID)
+	executionID := monitoringmodel.ProjectionExecutionID(s.installationID, snapshot.Owner, snapshot.SourceKind, snapshot.SourceID)
+	ctx, projectionSpan := monitoringmodel.StartProjectionSpan(ctx, executionID)
+	defer func() { monitoringmodel.FinishProjectionSpan(projectionSpan, resultErr) }()
 	if snapshot.Owner != metadatasdk.DefinitionOwnerMetadata && len(snapshot.LocalizedText) > 0 {
 		return &metadatasdk.Error{Kind: metadatasdk.ErrorKindBadRequest, Code: "metadata.localized_text_owner_invalid"}
 	}
 	if snapshot.Owner == metadatasdk.DefinitionOwnerMetadata {
 		snapshot.Definitions = append(snapshot.Definitions, projectionApplicationDefinition(snapshot))
 	}
+	synchronizedAt := time.Now().UTC().UnixMilli()
 	apply := func(executor modulehost.DBTX) error {
 		sharedContext := modulehost.WithExecutor(ctx, executor)
 		if err := s.shared.ReplaceSourceSnapshot(sharedContext, shareddefinition.SourceSnapshot{
@@ -68,9 +72,11 @@ func (s DefinitionStore) SyncProjection(ctx context.Context, snapshot metadatasd
 			return err
 		}
 		if snapshot.Owner == metadatasdk.DefinitionOwnerMetadata {
-			return s.syncLocalizedTextRows(ctx, executor, snapshot.SourceKind, snapshot.SourceID, snapshot.LocalizedText, time.Now().UTC().UnixMilli())
+			if err := s.syncLocalizedTextRows(ctx, executor, snapshot.SourceKind, snapshot.SourceID, snapshot.LocalizedText, synchronizedAt); err != nil {
+				return err
+			}
 		}
-		return nil
+		return s.recordProjectionTrace(ctx, executor, snapshot, executionID, synchronizedAt)
 	}
 	if executor := modulehost.ExecutorFromContext(ctx, nil); executor != nil {
 		return apply(executor)

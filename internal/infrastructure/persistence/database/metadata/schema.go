@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	MigrationOwner         = "metadata"
-	LocalizedTextTableName = "_metadata_localized_texts"
+	MigrationOwner          = "metadata"
+	LocalizedTextTableName  = "_metadata_localized_texts"
+	TraceExecutionTableName = "_metadata_trace_executions"
 )
 
 func SchemaMigrations(driver, schema string) ([]modulehost.SchemaMigration, error) {
@@ -28,9 +29,9 @@ func SchemaMigrations(driver, schema string) ([]modulehost.SchemaMigration, erro
 	return SchemaMigrationsForDialect(dialect.WithSchema(schema), driver)
 }
 
-// SchemaMigrationsForDialect owns only Metadata localization. The shared
-// Definition tables are installed by foundation/definition under their own
-// migration owner.
+// SchemaMigrationsForDialect owns Metadata localization and the private,
+// installation-scoped projection selector map. The shared Definition tables
+// are installed by foundation/definition under their own migration owner.
 func SchemaMigrationsForDialect(renderer modulehost.Dialect, driver string) ([]modulehost.SchemaMigration, error) {
 	localized, _, err := ormschema.NewTableWithRequiredColumns(renderer, LocalizedTextTableName, physicalID()).IfNotExists().Columns(
 		required("workspace_id", ormschema.TextKey(255)),
@@ -47,16 +48,33 @@ func SchemaMigrationsForDialect(renderer modulehost.Dialect, driver string) ([]m
 	if err != nil {
 		return nil, err
 	}
-	return []modulehost.SchemaMigration{{Version: 1, Name: "metadata_localization", Statements: []string{localized}}}, nil
+	traceExecutions, _, err := ormschema.NewTableWithRequiredColumns(renderer, TraceExecutionTableName, physicalID()).IfNotExists().Columns(
+		required("installation_id", ormschema.TextKey(255)), required("trace_execution_id", ormschema.TextKey(96)),
+		required("definition_owner", ormschema.TextKey(64)), required("source_kind", ormschema.TextKey(255)),
+		required("source_id", ormschema.TextKey(255)), required("schema_version", ormschema.TextKey(255)),
+		required("projected_definition_count", ormschema.BigInt()), required("synchronized_at", ormschema.BigInt()),
+	).PrimaryKey("id").Unique("installation_id", "trace_execution_id").Build()
+	if err != nil {
+		return nil, fmt.Errorf("build %s: %w", TraceExecutionTableName, err)
+	}
+	return []modulehost.SchemaMigration{{Version: 1, Name: "metadata_state", Statements: []string{localized, traceExecutions}}}, nil
 }
 
 func SchemaOwnership() []schemaownership.Table {
-	return []schemaownership.Table{{
-		Name: LocalizedTextTableName, Owner: MigrationOwner, Kind: schemaownership.KindDependent, WorkspaceScope: schemaownership.ScopeWorkspace,
-		RetentionClass: schemaownership.RetentionProduct, PrimaryKey: []string{"id"},
-		BoundedQueryPath: "workspace plus semantic localization identity; resource and projection reads may further constrain entity, property and locale",
-		DeletionPolicy:   "authoritative source or resource replacement physically deletes stale localized rows in the same workspace and transaction",
-	}}
+	return []schemaownership.Table{
+		{
+			Name: LocalizedTextTableName, Owner: MigrationOwner, Kind: schemaownership.KindDependent, WorkspaceScope: schemaownership.ScopeWorkspace,
+			RetentionClass: schemaownership.RetentionProduct, PrimaryKey: []string{"id"},
+			BoundedQueryPath: "workspace plus semantic localization identity; resource and projection reads may further constrain entity, property and locale",
+			DeletionPolicy:   "authoritative source or resource replacement physically deletes stale localized rows in the same workspace and transaction",
+		},
+		{
+			Name: TraceExecutionTableName, Owner: MigrationOwner, Kind: schemaownership.KindState, WorkspaceScope: schemaownership.ScopeInstallation,
+			RetentionClass: schemaownership.RetentionInstallation, PrimaryKey: []string{"id"},
+			BoundedQueryPath: "installation plus exact opaque trace execution identity",
+			DeletionPolicy:   "one current selector per projection source; projection synchronization updates the existing selector and installation deletion removes it",
+		},
+	}
 }
 
 func required(name string, kind ormschema.ColumnType) ormschema.ColumnDefinition {

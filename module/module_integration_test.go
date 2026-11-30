@@ -32,11 +32,11 @@ func TestModulePublishesOnlyMetadataOwnedSchema(t *testing.T) {
 	if err := schemaownership.ValidateAll(tables); err != nil {
 		t.Fatal(err)
 	}
-	if len(tables) != 1 || !slices.Equal(metadatamodule.OwnedTables(), schemaownership.Names(tables)) {
+	if len(tables) != 2 || !slices.Equal(metadatamodule.OwnedTables(), schemaownership.Names(tables)) {
 		t.Fatalf("Metadata schema ownership=%d tables=%v", len(tables), metadatamodule.OwnedTables())
 	}
-	if tables[0].Owner != "metadata" || tables[0].Name != "_metadata_localized_texts" {
-		t.Fatalf("Metadata Module claimed foreign table: %+v", tables[0])
+	if tables[0].Owner != "metadata" || tables[0].Name != "_metadata_localized_texts" || tables[1].Owner != "metadata" || tables[1].Name != "_metadata_trace_executions" {
+		t.Fatalf("Metadata Module claimed foreign tables: %+v", tables)
 	}
 }
 
