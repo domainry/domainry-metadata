@@ -32,7 +32,7 @@ func LocalizedTextCoverage(query metadatasdk.LocalizedTextCoverageQuery, applica
 			fallback = byLocale[localizedTextLookupKey(query.FallbackLocale, expectedValue.entityType, expectedValue.entityKey, expectedValue.property)]
 		}
 		item := metadatasdk.LocalizedTextCoverageItem{
-			WorkspaceID: query.WorkspaceID, EntityType: expectedValue.entityType, EntityKey: expectedValue.entityKey,
+			TenantID: query.TenantID, EntityType: expectedValue.entityType, EntityKey: expectedValue.entityKey,
 			Property: expectedValue.property, Locale: query.Locale, RequestedText: strings.TrimSpace(requested.Text),
 			FallbackLocale: query.FallbackLocale, FallbackText: strings.TrimSpace(fallback.Text),
 			DefaultText: expectedValue.defaultText, SourceKind: requested.SourceKind, SourceID: requested.SourceID,
@@ -54,7 +54,7 @@ func LocalizedTextCoverage(query metadatasdk.LocalizedTextCoverageQuery, applica
 	}
 	sort.Slice(items, func(i, j int) bool { return localizedTextSortKey(items[i]) < localizedTextSortKey(items[j]) })
 	return metadatasdk.LocalizedTextCoverage{
-		WorkspaceID: query.WorkspaceID, Locale: query.Locale, FallbackLocale: query.FallbackLocale,
+		TenantID: query.TenantID, Locale: query.Locale, FallbackLocale: query.FallbackLocale,
 		Items: items, MissingCount: missing, TotalCount: len(items),
 	}
 }

@@ -45,7 +45,7 @@ func TestSurfaceDeclaresMetadataOwnedReadRoutes(t *testing.T) {
 	}
 }
 
-func TestSurfaceUsesAuthenticatedWorkspaceForDefinitionsAndDictionaries(t *testing.T) {
+func TestSurfaceUsesAuthenticatedTenantForDefinitionsAndDictionaries(t *testing.T) {
 	definitions := &testDefinitions{values: []metadatasdk.Definition{{ResourceType: "object", ResourceKey: "account"}}}
 	dictionaries := &testDictionaries{}
 	adapter, err := NewAdapter(testBinding{definitions: definitions, dictionaries: dictionaries})
@@ -54,7 +54,7 @@ func TestSurfaceUsesAuthenticatedWorkspaceForDefinitionsAndDictionaries(t *testi
 	}
 	principal := metadataTestPrincipal(metadatasdk.ActionMetadataDefinitionsList)
 
-	request := httptest.NewRequest(http.MethodGet, "/metadata/definitions/object?workspace_id=workspace-a", nil)
+	request := httptest.NewRequest(http.MethodGet, "/metadata/definitions/object?tenant_id=tenant-a", nil)
 	request = request.WithContext(identitysdk.WithRequestIdentity(request.Context(), identitysdk.RequestIdentity{Principal: principal}))
 	response := httptest.NewRecorder()
 	adapter.Handler().ServeHTTP(response, request)
@@ -69,19 +69,19 @@ func TestSurfaceUsesAuthenticatedWorkspaceForDefinitionsAndDictionaries(t *testi
 	request = request.WithContext(identitysdk.WithRequestIdentity(request.Context(), identitysdk.RequestIdentity{Principal: principal}))
 	response = httptest.NewRecorder()
 	adapter.Handler().ServeHTTP(response, request)
-	if response.Code != http.StatusOK || dictionaries.query.WorkspaceID != "workspace-a" || dictionaries.query.DictionaryKey != "status" || dictionaries.query.Locale != "zh-CN" {
+	if response.Code != http.StatusOK || dictionaries.query.TenantID != "tenant-a" || dictionaries.query.DictionaryKey != "status" || dictionaries.query.Locale != "zh-CN" {
 		t.Fatalf("dictionary response=%d query=%#v body=%s", response.Code, dictionaries.query, response.Body.String())
 	}
 }
 
-func TestSurfaceRejectsCrossWorkspaceDefinitionRead(t *testing.T) {
+func TestSurfaceRejectsCrossTenantDefinitionRead(t *testing.T) {
 	definitions := &testDefinitions{}
 	adapter, err := NewAdapter(testBinding{definitions: definitions})
 	if err != nil {
 		t.Fatal(err)
 	}
 	principal := metadataTestPrincipal(metadatasdk.ActionMetadataDefinitionsList)
-	request := httptest.NewRequest(http.MethodGet, "/metadata/definitions/object?workspace_id=workspace-b", nil)
+	request := httptest.NewRequest(http.MethodGet, "/metadata/definitions/object?tenant_id=tenant-b", nil)
 	request = request.WithContext(identitysdk.WithRequestIdentity(request.Context(), identitysdk.RequestIdentity{Principal: principal}))
 	response := httptest.NewRecorder()
 	adapter.Handler().ServeHTTP(response, request)
@@ -145,7 +145,7 @@ func TestSurfaceRejectsFunctionGrantWithoutSameKeyDataPolicy(t *testing.T) {
 	permission := metadatasdk.ActionMetadataDefinitionsList
 	separator := strings.LastIndexByte(permission, '.')
 	principal := identitysdk.Principal{
-		ContractVersion: identitysdk.PrincipalContextContractVersion, Known: true, WorkspaceID: "workspace-a", UserID: "user-a",
+		ContractVersion: identitysdk.PrincipalContextContractVersion, Known: true, TenantID: "tenant-a", UserID: "user-a",
 		AccessBundle: &identitysdk.AccessBundle{FunctionGrants: []identitysdk.FunctionGrant{{Resource: identitysdk.ResourceType(permission[:separator]), Action: identitysdk.Action(permission[separator+1:]), Effect: identitysdk.EffectAllow}}},
 	}
 	request := httptest.NewRequest(http.MethodGet, "/metadata/definitions/object", nil)
@@ -157,7 +157,7 @@ func TestSurfaceRejectsFunctionGrantWithoutSameKeyDataPolicy(t *testing.T) {
 	}
 }
 
-func TestSurfaceDoesNotTreatRecordScopeAsWorkspaceWideMetadataAccess(t *testing.T) {
+func TestSurfaceDoesNotTreatRecordScopeAsTenantWideMetadataAccess(t *testing.T) {
 	definitions := &testDefinitions{}
 	adapter, err := NewAdapter(testBinding{definitions: definitions})
 	if err != nil {
@@ -178,13 +178,13 @@ func metadataTestPrincipal(actionKey string) identitysdk.Principal {
 	separator := strings.LastIndex(actionKey, ".")
 	resource, action := identitysdk.ResourceType(actionKey[:separator]), identitysdk.Action(actionKey[separator+1:])
 	bundle := identitysdk.AccessBundle{
-		Subject:        identitysdk.Subject{WorkspaceID: "workspace-a", SubjectID: "user-a"},
+		Subject:        identitysdk.Subject{TenantID: "tenant-a", SubjectID: "user-a"},
 		FunctionGrants: []identitysdk.FunctionGrant{{Resource: resource, Action: action, Effect: identitysdk.EffectAllow}},
 		DataPolicies:   []identitysdk.DataPolicy{{Key: actionKey, Resource: resource, Action: action, Effect: identitysdk.EffectAllow, DataScopes: []identitysdk.DataScope{identitysdk.DataScopeAll}}},
 	}
 	return identitysdk.Principal{
 		ContractVersion: identitysdk.PrincipalContextContractVersion,
-		Known:           true, WorkspaceID: "workspace-a", UserID: "user-a",
+		Known:           true, TenantID: "tenant-a", UserID: "user-a",
 		AccessBundle: &bundle,
 	}
 }

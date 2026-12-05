@@ -44,9 +44,9 @@ func (s DefinitionStore) MetadataTraceDetail(ctx context.Context, request monito
 	if err := principal.Validate(); err != nil {
 		return monitoringcontract.TraceDetail{}, metadataTraceDetailError(monitoringcontract.TraceDetailErrorDenied, err)
 	}
-	// Metadata definitions are installation-scoped rather than workspace rows.
+	// Metadata definitions are installation-scoped rather than tenant rows.
 	// Runtime binds this store/resolver to one installation; the authenticated
-	// workspace principal is validated here, while no workspace content or
+	// tenant principal is validated here, while no tenant content or
 	// identity is selected or returned by this projection detail.
 	if request.ContentReference != monitoringmodel.ProjectionContentReference(request.OwnerExecutionID) {
 		return monitoringcontract.TraceDetail{}, metadataTraceDetailError(monitoringcontract.TraceDetailErrorNotFound, nil)
@@ -66,7 +66,7 @@ func (s DefinitionStore) MetadataTraceDetail(ctx context.Context, request monito
 		return monitoringcontract.TraceDetail{}, metadataTraceDetailError(monitoringcontract.TraceDetailErrorUnavailable, err)
 	}
 	projectionSection, err := metadataTraceDetailSection("projection", "Projection execution", map[string]any{
-		"scope_kind": "installation", "workspace_content_included": false,
+		"scope_kind": "installation", "tenant_content_included": false,
 		"definition_owner": projection.Owner, "schema_version": projection.SchemaVersion,
 		"projected_definition_count": projection.ProjectedDefinitionCount,
 		"synchronized_at":            time.UnixMilli(projection.SynchronizedAt).UTC(),
@@ -185,7 +185,7 @@ func metadataTraceDetailSection(key, label string, value any) (monitoringcontrac
 	return monitoringcontract.TraceDetailSection{
 		Key: key, Label: label, MediaType: monitoringcontract.TraceDetailMediaTypeJSON, Content: payload,
 		PayloadSHA256: hex.EncodeToString(digest[:]), OriginalBytes: originalBytes, Truncated: truncated,
-		RedactionLabels: []string{"source_identity", "definition_identity", "definition_name", "definition_payload", "localized_text", "workspace_identity", "actor_identity"},
+		RedactionLabels: []string{"source_identity", "definition_identity", "definition_name", "definition_payload", "localized_text", "tenant_identity", "actor_identity"},
 	}, nil
 }
 

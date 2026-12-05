@@ -13,7 +13,7 @@ func TestLocalizedGeneratedKeyPrecedesAuditFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys := []string{"workspace_id", "entity_type", "entity_key", "property", "locale"}
+	keys := []string{"tenant_id", "entity_type", "entity_key", "property", "locale"}
 	columns := []schema.ColumnDefinition{schema.Column("id", schema.BigInt()).NotNull().AutoIncrement()}
 	for _, key := range keys {
 		columns = append(columns, schema.Column(key, schema.TextKey(255)).NotNull())

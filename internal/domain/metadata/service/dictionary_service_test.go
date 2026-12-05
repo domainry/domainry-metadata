@@ -28,15 +28,15 @@ type dictionaryLocalizationStub struct{ calls int }
 func (s *dictionaryLocalizationStub) List(_ context.Context, query metadatasdk.LocalizedTextQuery) ([]metadatasdk.LocalizedText, error) {
 	s.calls++
 	return []metadatasdk.LocalizedText{{
-		WorkspaceID: query.WorkspaceID, EntityType: "dictionary_item", EntityKey: "status.active",
-		Property: "label", Locale: query.Locale, Text: query.WorkspaceID + " active",
+		TenantID: query.TenantID, EntityType: "dictionary_item", EntityKey: "status.active",
+		Property: "label", Locale: query.Locale, Text: query.TenantID + " active",
 	}}, nil
 }
 func (*dictionaryLocalizationStub) Coverage(context.Context, metadatasdk.LocalizedTextCoverageQuery) (metadatasdk.LocalizedTextCoverage, error) {
 	return metadatasdk.LocalizedTextCoverage{}, nil
 }
 
-func TestDictionaryItemsResolveLocaleAndKeepWorkspaceCachesIsolated(t *testing.T) {
+func TestDictionaryItemsResolveLocaleAndKeepTenantCachesIsolated(t *testing.T) {
 	payload, err := json.Marshal(metadatasdk.Dictionary{Key: "status", Items: []metadatasdk.DictionaryItem{
 		{Key: "active", Label: "Active", SortOrder: 2},
 		{Key: "inactive", Label: "Inactive", SortOrder: 1, Status: "disabled"},
@@ -46,26 +46,26 @@ func TestDictionaryItemsResolveLocaleAndKeepWorkspaceCachesIsolated(t *testing.T
 	}
 	localization := &dictionaryLocalizationStub{}
 	service := NewDictionaryService(dictionaryDefinitionsStub{definition: metadatasdk.Definition{ResourceType: "dictionary", ResourceKey: "status", Payload: payload, SchemaHash: "schema"}, found: true}, localization)
-	first, err := service.Items(t.Context(), metadatasdk.DictionaryItemsQuery{WorkspaceID: "workspace-a", DictionaryKey: "status", Locale: "en-US"})
-	if err != nil || len(first.Items) != 1 || first.Items[0].Label != "workspace-a active" || first.Cached {
+	first, err := service.Items(t.Context(), metadatasdk.DictionaryItemsQuery{TenantID: "tenant-a", DictionaryKey: "status", Locale: "en-US"})
+	if err != nil || len(first.Items) != 1 || first.Items[0].Label != "tenant-a active" || first.Cached {
 		t.Fatalf("first=%#v err=%v", first, err)
 	}
-	cached, err := service.Items(t.Context(), metadatasdk.DictionaryItemsQuery{WorkspaceID: "workspace-a", DictionaryKey: "status", Locale: "en-US"})
+	cached, err := service.Items(t.Context(), metadatasdk.DictionaryItemsQuery{TenantID: "tenant-a", DictionaryKey: "status", Locale: "en-US"})
 	if err != nil || !cached.Cached || localization.calls != 1 {
 		t.Fatalf("cached=%#v calls=%d err=%v", cached, localization.calls, err)
 	}
-	secondWorkspace, err := service.Items(t.Context(), metadatasdk.DictionaryItemsQuery{WorkspaceID: "workspace-b", DictionaryKey: "status", Locale: "en-US"})
-	if err != nil || secondWorkspace.Cached || secondWorkspace.Items[0].Label != "workspace-b active" || localization.calls != 2 {
-		t.Fatalf("workspace-b=%#v calls=%d err=%v", secondWorkspace, localization.calls, err)
+	secondTenant, err := service.Items(t.Context(), metadatasdk.DictionaryItemsQuery{TenantID: "tenant-b", DictionaryKey: "status", Locale: "en-US"})
+	if err != nil || secondTenant.Cached || secondTenant.Items[0].Label != "tenant-b active" || localization.calls != 2 {
+		t.Fatalf("tenant-b=%#v calls=%d err=%v", secondTenant, localization.calls, err)
 	}
 }
 
 func TestDictionaryItemsRejectInvalidOrUnknownKeys(t *testing.T) {
 	service := NewDictionaryService(dictionaryDefinitionsStub{}, &dictionaryLocalizationStub{})
 	for name, query := range map[string]metadatasdk.DictionaryItemsQuery{
-		"workspace":  {DictionaryKey: "status"},
-		"dictionary": {WorkspaceID: "workspace"},
-		"not_found":  {WorkspaceID: "workspace", DictionaryKey: "status"},
+		"tenant":     {DictionaryKey: "status"},
+		"dictionary": {TenantID: "tenant"},
+		"not_found":  {TenantID: "tenant", DictionaryKey: "status"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := service.Items(t.Context(), query); err == nil {

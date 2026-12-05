@@ -18,18 +18,18 @@ func (s DefinitionStore) ReplaceResource(ctx context.Context, snapshot metadatas
 	if err := s.validate(); err != nil {
 		return err
 	}
-	snapshot.WorkspaceID = strings.TrimSpace(snapshot.WorkspaceID)
+	snapshot.TenantID = strings.TrimSpace(snapshot.TenantID)
 	snapshot.EntityType = strings.TrimSpace(snapshot.EntityType)
 	snapshot.EntityKey = strings.TrimSpace(snapshot.EntityKey)
 	snapshot.SourceKind = strings.TrimSpace(snapshot.SourceKind)
 	snapshot.SourceID = strings.TrimSpace(snapshot.SourceID)
-	if snapshot.WorkspaceID == "" || snapshot.EntityType == "" || snapshot.EntityKey == "" || snapshot.SourceKind == "" || snapshot.SourceID == "" {
+	if snapshot.TenantID == "" || snapshot.EntityType == "" || snapshot.EntityKey == "" || snapshot.SourceKind == "" || snapshot.SourceID == "" {
 		return &metadatasdk.Error{Kind: metadatasdk.ErrorKindBadRequest, Code: "metadata.localized_text_projection_identity_required"}
 	}
 	values := make([]metadatasdk.LocalizedText, 0, len(snapshot.Values))
 	for _, value := range snapshot.Values {
 		value = normalizeLocalizedText(value)
-		value.WorkspaceID = snapshot.WorkspaceID
+		value.TenantID = snapshot.TenantID
 		value.EntityType = snapshot.EntityType
 		value.EntityKey = snapshot.EntityKey
 		value.SourceKind = snapshot.SourceKind
@@ -57,7 +57,7 @@ func (s DefinitionStore) ReplaceResource(ctx context.Context, snapshot metadatas
 }
 
 func (s DefinitionStore) replaceLocalizedTextResource(ctx context.Context, executor modulehost.DBTX, snapshot metadatasdk.LocalizedTextResourceSnapshot, values []metadatasdk.LocalizedText, now int64) error {
-	remove, args, err := query.NewWorkspaceDeleteBuilder(s.dialect, LocalizedTextTableName, snapshot.WorkspaceID).Where(query.And(
+	remove, args, err := query.NewTenantDeleteBuilder(s.dialect, LocalizedTextTableName, snapshot.TenantID).Where(query.And(
 		query.Equal("entity_type", snapshot.EntityType), query.Equal("entity_key", snapshot.EntityKey), query.Equal("source_kind", snapshot.SourceKind),
 	)).Build()
 	if err != nil {
@@ -68,7 +68,7 @@ func (s DefinitionStore) replaceLocalizedTextResource(ctx context.Context, execu
 	}
 	for _, value := range values {
 		identity := localizedTextIdentity(value)
-		lookup, lookupArgs, err := query.NewWorkspaceSelectBuilder(s.dialect, LocalizedTextTableName, snapshot.WorkspaceID).Columns("entity_type").Where(identity).Build()
+		lookup, lookupArgs, err := query.NewTenantSelectBuilder(s.dialect, LocalizedTextTableName, snapshot.TenantID).Columns("entity_type").Where(identity).Build()
 		if err != nil {
 			return err
 		}
@@ -78,7 +78,7 @@ func (s DefinitionStore) replaceLocalizedTextResource(ctx context.Context, execu
 			return lookupErr
 		}
 		if lookupErr == nil {
-			update, updateArgs, err := query.NewWorkspaceUpdateBuilder(s.dialect, LocalizedTextTableName, snapshot.WorkspaceID).
+			update, updateArgs, err := query.NewTenantUpdateBuilder(s.dialect, LocalizedTextTableName, snapshot.TenantID).
 				Set("text", value.Text).Set("source_kind", snapshot.SourceKind).Set("source_id", snapshot.SourceID).Set("updated_at", now).
 				Where(identity).Build()
 			if err != nil {
@@ -89,7 +89,7 @@ func (s DefinitionStore) replaceLocalizedTextResource(ctx context.Context, execu
 			}
 			continue
 		}
-		insert, insertArgs, err := query.NewWorkspaceInsertBuilder(s.dialect, LocalizedTextTableName, snapshot.WorkspaceID).Columns(
+		insert, insertArgs, err := query.NewTenantInsertBuilder(s.dialect, LocalizedTextTableName, snapshot.TenantID).Columns(
 			"entity_type", "entity_key", "property", "locale", "text", "source_kind", "source_id", "created_at", "updated_at",
 		).Values(value.EntityType, value.EntityKey, value.Property, value.Locale, value.Text, snapshot.SourceKind, snapshot.SourceID, now, now).Build()
 		if err != nil {
@@ -104,22 +104,22 @@ func (s DefinitionStore) replaceLocalizedTextResource(ctx context.Context, execu
 
 func (s DefinitionStore) syncLocalizedTextRows(ctx context.Context, executor modulehost.DBTX, sourceKind, sourceID string, values []metadatasdk.LocalizedText, now int64) error {
 	sourceKind, sourceID = strings.TrimSpace(sourceKind), strings.TrimSpace(sourceID)
-	byWorkspace := map[string][]metadatasdk.LocalizedText{}
+	byTenant := map[string][]metadatasdk.LocalizedText{}
 	for _, value := range values {
 		value = normalizeLocalizedText(value)
-		if value.WorkspaceID == "" || value.EntityType == "" || value.EntityKey == "" || value.Property == "" || value.Locale == "" || value.Text == "" {
+		if value.TenantID == "" || value.EntityType == "" || value.EntityKey == "" || value.Property == "" || value.Locale == "" || value.Text == "" {
 			return &metadatasdk.Error{Kind: metadatasdk.ErrorKindBadRequest, Code: "metadata.localized_text_invalid"}
 		}
 		value.SourceKind, value.SourceID = sourceKind, sourceID
-		byWorkspace[value.WorkspaceID] = append(byWorkspace[value.WorkspaceID], value)
+		byTenant[value.TenantID] = append(byTenant[value.TenantID], value)
 	}
-	workspaces := make([]string, 0, len(byWorkspace))
-	for workspaceID := range byWorkspace {
-		workspaces = append(workspaces, workspaceID)
+	tenants := make([]string, 0, len(byTenant))
+	for tenantID := range byTenant {
+		tenants = append(tenants, tenantID)
 	}
-	sort.Strings(workspaces)
-	for _, workspaceID := range workspaces {
-		remove, args, err := query.NewWorkspaceDeleteBuilder(s.dialect, LocalizedTextTableName, workspaceID).Where(query.And(
+	sort.Strings(tenants)
+	for _, tenantID := range tenants {
+		remove, args, err := query.NewTenantDeleteBuilder(s.dialect, LocalizedTextTableName, tenantID).Where(query.And(
 			query.Equal("source_kind", sourceKind), query.Equal("source_id", sourceID),
 		)).Build()
 		if err != nil {
@@ -128,9 +128,9 @@ func (s DefinitionStore) syncLocalizedTextRows(ctx context.Context, executor mod
 		if _, err := executor.ExecContext(ctx, remove, args...); err != nil {
 			return err
 		}
-		for _, value := range byWorkspace[workspaceID] {
+		for _, value := range byTenant[tenantID] {
 			predicates := localizedTextIdentity(value)
-			lookup, lookupArgs, err := query.NewWorkspaceSelectBuilder(s.dialect, LocalizedTextTableName, workspaceID).Columns("source_kind", "source_id").Where(predicates).Build()
+			lookup, lookupArgs, err := query.NewTenantSelectBuilder(s.dialect, LocalizedTextTableName, tenantID).Columns("source_kind", "source_id").Where(predicates).Build()
 			if err != nil {
 				return err
 			}
@@ -143,7 +143,7 @@ func (s DefinitionStore) syncLocalizedTextRows(ctx context.Context, executor mod
 				continue
 			}
 			if lookupErr == nil {
-				update, updateArgs, err := query.NewWorkspaceUpdateBuilder(s.dialect, LocalizedTextTableName, workspaceID).
+				update, updateArgs, err := query.NewTenantUpdateBuilder(s.dialect, LocalizedTextTableName, tenantID).
 					Set("text", value.Text).Set("source_kind", sourceKind).Set("source_id", sourceID).Set("updated_at", now).
 					Where(predicates).Build()
 				if err != nil {
@@ -154,7 +154,7 @@ func (s DefinitionStore) syncLocalizedTextRows(ctx context.Context, executor mod
 				}
 				continue
 			}
-			insert, insertArgs, err := query.NewWorkspaceInsertBuilder(s.dialect, LocalizedTextTableName, workspaceID).Columns(
+			insert, insertArgs, err := query.NewTenantInsertBuilder(s.dialect, LocalizedTextTableName, tenantID).Columns(
 				"entity_type", "entity_key", "property", "locale", "text", "source_kind", "source_id", "created_at", "updated_at",
 			).Values(value.EntityType, value.EntityKey, value.Property, value.Locale, value.Text, sourceKind, sourceID, now, now).Build()
 			if err != nil {
@@ -185,7 +185,7 @@ func (s DefinitionStore) ListLocalizedTexts(ctx context.Context, queryValue meta
 	for rows.Next() {
 		var value metadatasdk.LocalizedText
 		var createdAt, updatedAt int64
-		if err := rows.Scan(&value.WorkspaceID, &value.EntityType, &value.EntityKey, &value.Property, &value.Locale, &value.Text, &value.SourceKind, &value.SourceID, &createdAt, &updatedAt); err != nil {
+		if err := rows.Scan(&value.TenantID, &value.EntityType, &value.EntityKey, &value.Property, &value.Locale, &value.Text, &value.SourceKind, &value.SourceID, &createdAt, &updatedAt); err != nil {
 			return nil, err
 		}
 		value.CreatedAt = time.UnixMilli(createdAt).UTC().Format(time.RFC3339Nano)
@@ -196,9 +196,9 @@ func (s DefinitionStore) ListLocalizedTexts(ctx context.Context, queryValue meta
 }
 
 func (s DefinitionStore) localizedTextListStatement(queryValue metadatasdk.LocalizedTextQuery) (string, []any, error) {
-	queryValue.WorkspaceID = strings.TrimSpace(queryValue.WorkspaceID)
-	if queryValue.WorkspaceID == "" {
-		return "", nil, &metadatasdk.Error{Kind: metadatasdk.ErrorKindBadRequest, Code: "metadata.workspace_required"}
+	queryValue.TenantID = strings.TrimSpace(queryValue.TenantID)
+	if queryValue.TenantID == "" {
+		return "", nil, &metadatasdk.Error{Kind: metadatasdk.ErrorKindBadRequest, Code: "metadata.tenant_required"}
 	}
 	predicates := []query.Predicate{}
 	add := func(column, value string) {
@@ -210,8 +210,8 @@ func (s DefinitionStore) localizedTextListStatement(queryValue metadatasdk.Local
 	add("entity_key", queryValue.EntityKey)
 	add("property", queryValue.Property)
 	add("locale", queryValue.Locale)
-	builder := query.NewWorkspaceSelectBuilder(s.dialect, LocalizedTextTableName, queryValue.WorkspaceID).Columns(
-		"workspace_id", "entity_type", "entity_key", "property", "locale", "text", "source_kind", "source_id", "created_at", "updated_at",
+	builder := query.NewTenantSelectBuilder(s.dialect, LocalizedTextTableName, queryValue.TenantID).Columns(
+		"tenant_id", "entity_type", "entity_key", "property", "locale", "text", "source_kind", "source_id", "created_at", "updated_at",
 	)
 	if len(predicates) > 0 {
 		builder.Where(query.And(predicates...))
@@ -220,7 +220,7 @@ func (s DefinitionStore) localizedTextListStatement(queryValue metadatasdk.Local
 }
 
 func normalizeLocalizedText(value metadatasdk.LocalizedText) metadatasdk.LocalizedText {
-	value.WorkspaceID = strings.TrimSpace(value.WorkspaceID)
+	value.TenantID = strings.TrimSpace(value.TenantID)
 	value.EntityType = strings.TrimSpace(value.EntityType)
 	value.EntityKey = strings.TrimSpace(value.EntityKey)
 	value.Property = strings.TrimSpace(value.Property)

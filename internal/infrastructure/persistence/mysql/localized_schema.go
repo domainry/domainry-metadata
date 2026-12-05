@@ -11,7 +11,7 @@ import (
 // the full, length-delimited key instead. No prefix uniqueness or key truncation
 // is used. The generated value also protects writes made outside this service.
 func LocalizedTable(d modulehost.Dialect, statement string) string {
-	keys := []string{"workspace_id", "entity_type", "entity_key", "property", "locale"}
+	keys := []string{"tenant_id", "entity_type", "entity_key", "property", "locale"}
 	quoted := make([]string, len(keys))
 	parts := make([]string, len(keys))
 	for i, key := range keys {

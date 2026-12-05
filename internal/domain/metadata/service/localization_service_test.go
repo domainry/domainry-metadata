@@ -15,10 +15,10 @@ func TestLocalizedTextCoverageUsesDefinitionsForCompletelyMissingTranslations(t 
 		{ResourceType: "dictionary", ResourceKey: "customer_status", Name: "客户状态", Payload: json.RawMessage(`{"key":"customer_status","name":"客户状态","items":[{"key":"active","label":"活跃"}]}`)},
 	}
 	values := []metadatasdk.LocalizedText{
-		{WorkspaceID: "workspace", Locale: "en-US", EntityType: "app", EntityKey: "app", Property: "name", Text: "Customer System", SourceKind: "generated", SourceID: "app"},
-		{WorkspaceID: "workspace", Locale: "en-US", EntityType: "object", EntityKey: "customer", Property: "name", Text: "Customer"},
+		{TenantID: "tenant", Locale: "en-US", EntityType: "app", EntityKey: "app", Property: "name", Text: "Customer System", SourceKind: "generated", SourceID: "app"},
+		{TenantID: "tenant", Locale: "en-US", EntityType: "object", EntityKey: "customer", Property: "name", Text: "Customer"},
 	}
-	coverage := LocalizedTextCoverage(metadatasdk.LocalizedTextCoverageQuery{WorkspaceID: "workspace", Locale: "fr-FR", FallbackLocale: "en-US"}, "客户系统", definitions, values)
+	coverage := LocalizedTextCoverage(metadatasdk.LocalizedTextCoverageQuery{TenantID: "tenant", Locale: "fr-FR", FallbackLocale: "en-US"}, "客户系统", definitions, values)
 	if coverage.TotalCount != 11 || coverage.MissingCount != 11 {
 		t.Fatalf("coverage counts=%d/%d items=%#v", coverage.MissingCount, coverage.TotalCount, coverage.Items)
 	}
@@ -30,8 +30,8 @@ func TestLocalizedTextCoverageUsesDefinitionsForCompletelyMissingTranslations(t 
 
 func TestLocalizedTextCoverageUsesRequestedTranslationWithoutMarkingItMissing(t *testing.T) {
 	definitions := []metadatasdk.Definition{{ResourceType: "object", ResourceKey: "customer", Name: "客户", Payload: json.RawMessage(`{"key":"customer","name":"客户"}`)}}
-	values := []metadatasdk.LocalizedText{{WorkspaceID: "workspace", Locale: "fr-FR", EntityType: "object", EntityKey: "customer", Property: "name", Text: "Client", SourceKind: "user", SourceID: "translation"}}
-	coverage := LocalizedTextCoverage(metadatasdk.LocalizedTextCoverageQuery{WorkspaceID: "workspace", Locale: "fr-FR"}, "", definitions, values)
+	values := []metadatasdk.LocalizedText{{TenantID: "tenant", Locale: "fr-FR", EntityType: "object", EntityKey: "customer", Property: "name", Text: "Client", SourceKind: "user", SourceID: "translation"}}
+	coverage := LocalizedTextCoverage(metadatasdk.LocalizedTextCoverageQuery{TenantID: "tenant", Locale: "fr-FR"}, "", definitions, values)
 	assertCoverageItem(t, coverage.Items, "object", "customer", "name", "Client", "requested_locale")
 	for _, item := range coverage.Items {
 		if item.EntityType == "object" && item.EntityKey == "customer" && item.Property == "name" && item.Missing {

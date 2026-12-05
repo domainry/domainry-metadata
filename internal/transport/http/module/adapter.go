@@ -108,7 +108,7 @@ func (h *metadataHandler) handlers() map[string]http.HandlerFunc {
 
 func (h *metadataHandler) listDefinitions(writer http.ResponseWriter, request *http.Request) {
 	principal, ok := metadataPrincipal(request, metadatasdk.ActionMetadataDefinitionsList)
-	if !ok || !sameWorkspace(request.URL.Query().Get("workspace_id"), principal.WorkspaceID) {
+	if !ok || !sameTenant(request.URL.Query().Get("tenant_id"), principal.TenantID) {
 		writeMetadataError(writer, &metadatasdk.Error{Kind: metadatasdk.ErrorKindForbidden, Code: "auth.permission_denied"})
 		return
 	}
@@ -159,7 +159,7 @@ func (h *metadataHandler) localizedTextCoverage(writer http.ResponseWriter, requ
 		return
 	}
 	result, err := h.localization.Coverage(request.Context(), metadatasdk.LocalizedTextCoverageQuery{
-		WorkspaceID: principal.WorkspaceID, Locale: strings.TrimSpace(request.URL.Query().Get("locale")), FallbackLocale: strings.TrimSpace(request.URL.Query().Get("fallback_locale")),
+		TenantID: principal.TenantID, Locale: strings.TrimSpace(request.URL.Query().Get("locale")), FallbackLocale: strings.TrimSpace(request.URL.Query().Get("fallback_locale")),
 	})
 	if err != nil {
 		writeMetadataError(writer, err)
@@ -210,7 +210,7 @@ func (h *metadataHandler) dictionaryItems(writer http.ResponseWriter, request *h
 		writeMetadataError(writer, &metadatasdk.Error{Kind: metadatasdk.ErrorKindForbidden, Code: "auth.permission_denied"})
 		return
 	}
-	result, err := h.dictionaries.Items(request.Context(), metadatasdk.DictionaryItemsQuery{WorkspaceID: principal.WorkspaceID, DictionaryKey: strings.TrimSpace(request.PathValue("dictionaryKey")), Locale: strings.TrimSpace(request.URL.Query().Get("locale"))})
+	result, err := h.dictionaries.Items(request.Context(), metadatasdk.DictionaryItemsQuery{TenantID: principal.TenantID, DictionaryKey: strings.TrimSpace(request.PathValue("dictionaryKey")), Locale: strings.TrimSpace(request.URL.Query().Get("locale"))})
 	if err != nil {
 		writeMetadataError(writer, err)
 		return
@@ -224,31 +224,31 @@ func localizedTextQuery(request *http.Request, actionKey string) (metadatasdk.Lo
 	if !ok {
 		return metadatasdk.LocalizedTextQuery{}, false
 	}
-	workspaceID := strings.TrimSpace(request.URL.Query().Get("workspace_id"))
-	if workspaceID == "" {
-		workspaceID = strings.TrimSpace(principal.WorkspaceID)
+	tenantID := strings.TrimSpace(request.URL.Query().Get("tenant_id"))
+	if tenantID == "" {
+		tenantID = strings.TrimSpace(principal.TenantID)
 	}
-	if !sameWorkspace(workspaceID, principal.WorkspaceID) {
+	if !sameTenant(tenantID, principal.TenantID) {
 		return metadatasdk.LocalizedTextQuery{}, false
 	}
-	return metadatasdk.LocalizedTextQuery{WorkspaceID: workspaceID, EntityType: strings.TrimSpace(request.URL.Query().Get("entity_type")), EntityKey: strings.TrimSpace(request.URL.Query().Get("entity_key")), Property: strings.TrimSpace(request.URL.Query().Get("property")), Locale: strings.TrimSpace(request.URL.Query().Get("locale"))}, true
+	return metadatasdk.LocalizedTextQuery{TenantID: tenantID, EntityType: strings.TrimSpace(request.URL.Query().Get("entity_type")), EntityKey: strings.TrimSpace(request.URL.Query().Get("entity_key")), Property: strings.TrimSpace(request.URL.Query().Get("property")), Locale: strings.TrimSpace(request.URL.Query().Get("locale"))}, true
 }
 
 func metadataPrincipal(request *http.Request, actionKey string) (identitysdk.Principal, bool) {
 	principal, ok := identitysdk.PrincipalFromContext(request.Context())
-	authorized := ok && principal.Known && strings.TrimSpace(principal.WorkspaceID) != ""
+	authorized := ok && principal.Known && strings.TrimSpace(principal.TenantID) != ""
 	if authorized && strings.TrimSpace(actionKey) != "" {
-		authorized = metadataWorkspacePermission(principal, actionKey)
+		authorized = metadataTenantPermission(principal, actionKey)
 	}
 	return principal, authorized
 }
 
-func metadataWorkspacePermission(principal identitysdk.Principal, permissionKey string) bool {
+func metadataTenantPermission(principal identitysdk.Principal, permissionKey string) bool {
 	permissionKey = strings.TrimSpace(permissionKey)
 	if !principal.HasPermission(permissionKey) || principal.AccessBundle == nil {
 		return false
 	}
-	if strings.TrimSpace(string(principal.AccessBundle.Subject.WorkspaceID)) != strings.TrimSpace(principal.WorkspaceID) || strings.TrimSpace(string(principal.AccessBundle.Subject.SubjectID)) != strings.TrimSpace(principal.UserID) {
+	if strings.TrimSpace(string(principal.AccessBundle.Subject.TenantID)) != strings.TrimSpace(principal.TenantID) || strings.TrimSpace(string(principal.AccessBundle.Subject.SubjectID)) != strings.TrimSpace(principal.UserID) {
 		return false
 	}
 	separator := strings.LastIndexByte(permissionKey, '.')
@@ -274,7 +274,7 @@ func metadataWorkspacePermission(principal identitysdk.Principal, permissionKey 
 	return allowed
 }
 
-func sameWorkspace(requested, principal string) bool {
+func sameTenant(requested, principal string) bool {
 	requested, principal = strings.TrimSpace(requested), strings.TrimSpace(principal)
 	return requested == "" || requested == principal
 }
@@ -332,14 +332,14 @@ func writeMetadataJSON(writer http.ResponseWriter, status int, value any) {
 	httpresponse.WriteJSON(writer, status, value)
 }
 
-var localizedTextColumns = []string{"workspace_id", "entity_type", "entity_key", "property", "locale", "text"}
+var localizedTextColumns = []string{"tenant_id", "entity_type", "entity_key", "property", "locale", "text"}
 
 func localizedTextCSV(values []metadatasdk.LocalizedText) []byte {
 	var buffer bytes.Buffer
 	csvWriter := csv.NewWriter(&buffer)
 	_ = csvWriter.Write(localizedTextColumns)
 	for _, value := range values {
-		_ = csvWriter.Write([]string{value.WorkspaceID, value.EntityType, value.EntityKey, value.Property, value.Locale, value.Text})
+		_ = csvWriter.Write([]string{value.TenantID, value.EntityType, value.EntityKey, value.Property, value.Locale, value.Text})
 	}
 	csvWriter.Flush()
 	return buffer.Bytes()
@@ -367,7 +367,7 @@ func localizedTextWorksheetXML(values []metadatasdk.LocalizedText) string {
 	rows := make([][]string, 0, len(values)+1)
 	rows = append(rows, localizedTextColumns)
 	for _, value := range values {
-		rows = append(rows, []string{value.WorkspaceID, value.EntityType, value.EntityKey, value.Property, value.Locale, value.Text})
+		rows = append(rows, []string{value.TenantID, value.EntityType, value.EntityKey, value.Property, value.Locale, value.Text})
 	}
 	var buffer bytes.Buffer
 	buffer.WriteString(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>`)

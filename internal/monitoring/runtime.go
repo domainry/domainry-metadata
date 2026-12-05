@@ -16,7 +16,7 @@ type projectionBucket struct {
 
 // RuntimeState records actual synchronous source-snapshot and localized-text
 // projection calls. Buckets are bounded and intentionally carry no owner,
-// source, workspace, or resource dimensions.
+// source, tenant, or resource dimensions.
 type RuntimeState struct {
 	mu      sync.Mutex
 	buckets [6]projectionBucket

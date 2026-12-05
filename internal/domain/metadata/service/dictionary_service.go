@@ -31,11 +31,11 @@ func NewDictionaryService(definitions metadatasdk.Definitions, localization meta
 }
 
 func (s *DictionaryService) Items(ctx context.Context, query metadatasdk.DictionaryItemsQuery) (metadatasdk.DictionaryItems, error) {
-	query.WorkspaceID = strings.TrimSpace(query.WorkspaceID)
+	query.TenantID = strings.TrimSpace(query.TenantID)
 	query.DictionaryKey = strings.TrimSpace(query.DictionaryKey)
 	query.Locale = strings.TrimSpace(query.Locale)
-	if query.WorkspaceID == "" {
-		return metadatasdk.DictionaryItems{}, &metadatasdk.Error{Kind: metadatasdk.ErrorKindBadRequest, Code: "metadata.workspace_required"}
+	if query.TenantID == "" {
+		return metadatasdk.DictionaryItems{}, &metadatasdk.Error{Kind: metadatasdk.ErrorKindBadRequest, Code: "metadata.tenant_required"}
 	}
 	if query.DictionaryKey == "" {
 		return metadatasdk.DictionaryItems{}, &metadatasdk.Error{Kind: metadatasdk.ErrorKindBadRequest, Code: "backend.dictionary.missing_key"}
@@ -52,7 +52,7 @@ func (s *DictionaryService) Items(ctx context.Context, query metadatasdk.Diction
 		return metadatasdk.DictionaryItems{}, &metadatasdk.Error{Kind: metadatasdk.ErrorKindInternal, Code: "metadata.dictionary_definition_invalid", Cause: err}
 	}
 	version := dictionaryVersion(definition.SchemaHash, dictionary)
-	cacheKey := query.WorkspaceID + "\x00" + query.DictionaryKey + "\x00" + query.Locale
+	cacheKey := query.TenantID + "\x00" + query.DictionaryKey + "\x00" + query.Locale
 	now := time.Now()
 	s.mu.Lock()
 	if cached, ok := s.cache[cacheKey]; ok && now.Before(cached.expiresAt) && cached.result.Version == version {
@@ -64,7 +64,7 @@ func (s *DictionaryService) Items(ctx context.Context, query metadatasdk.Diction
 	s.mu.Unlock()
 	localized := map[string]metadatasdk.LocalizedText{}
 	if query.Locale != "" {
-		values, err := s.localization.List(ctx, metadatasdk.LocalizedTextQuery{WorkspaceID: query.WorkspaceID, EntityType: "dictionary_item", Locale: query.Locale})
+		values, err := s.localization.List(ctx, metadatasdk.LocalizedTextQuery{TenantID: query.TenantID, EntityType: "dictionary_item", Locale: query.Locale})
 		if err != nil {
 			return metadatasdk.DictionaryItems{}, err
 		}

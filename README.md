@@ -31,7 +31,7 @@ Definition, localization-administration and export HTTP Actions are tenant-admin
 operations. Each requires its exact Permission and a same-key canonical
 `data_scope=all` policy; Metadata has no user/organization record scope. Catalog,
 version and projection identity are installation-scoped by the embedding host,
-while localized-text SQL always carries `workspace_id`. The authenticated
+while localized-text SQL always carries `tenant_id`. The authenticated
 dictionary-items route remains the deliberate public product-read exception.
 
 ## Monitoring ownership
@@ -56,5 +56,5 @@ go test ./...
 ```
 
 CI runs the suite with `GOWORK=off` so the pinned module dependency graph is
-verified independently of a developer's workspace. Private Domainry modules
+verified independently of a developer's tenant. Private Domainry modules
 can be fetched with the read-only `DOMAINRY_REPOSITORY_TOKEN` repository secret.

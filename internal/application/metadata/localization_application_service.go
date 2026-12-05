@@ -26,11 +26,11 @@ func (s *LocalizationApplicationService) List(ctx context.Context, query metadat
 }
 
 func (s *LocalizationApplicationService) Coverage(ctx context.Context, query metadatasdk.LocalizedTextCoverageQuery) (metadatasdk.LocalizedTextCoverage, error) {
-	query.WorkspaceID = strings.TrimSpace(query.WorkspaceID)
+	query.TenantID = strings.TrimSpace(query.TenantID)
 	query.Locale = strings.TrimSpace(query.Locale)
 	query.FallbackLocale = strings.TrimSpace(query.FallbackLocale)
-	if query.WorkspaceID == "" {
-		return metadatasdk.LocalizedTextCoverage{}, &metadatasdk.Error{Kind: metadatasdk.ErrorKindBadRequest, Code: "metadata.workspace_required"}
+	if query.TenantID == "" {
+		return metadatasdk.LocalizedTextCoverage{}, &metadatasdk.Error{Kind: metadatasdk.ErrorKindBadRequest, Code: "metadata.tenant_required"}
 	}
 	if query.Locale == "" {
 		return metadatasdk.LocalizedTextCoverage{}, &metadatasdk.Error{Kind: metadatasdk.ErrorKindBadRequest, Code: "metadata.localized_texts.locale_required"}
@@ -38,7 +38,7 @@ func (s *LocalizationApplicationService) Coverage(ctx context.Context, query met
 	if query.FallbackLocale == query.Locale {
 		query.FallbackLocale = ""
 	}
-	values, err := s.repository.ListLocalizedTexts(ctx, metadatasdk.LocalizedTextQuery{WorkspaceID: query.WorkspaceID})
+	values, err := s.repository.ListLocalizedTexts(ctx, metadatasdk.LocalizedTextQuery{TenantID: query.TenantID})
 	if err != nil {
 		return metadatasdk.LocalizedTextCoverage{}, err
 	}

@@ -45,7 +45,7 @@ An administration page lists minimal installed definitions from several owners a
 
 ## Permissions and scope
 
-Definition list/get requires discovery permission and Workspace scope. Projection must not reveal source-owned definitions the caller is not allowed to discover.
+Definition list/get requires discovery permission and Tenant scope. Projection must not reveal source-owned definitions the caller is not allowed to discover.
 
 ## Boundaries
 

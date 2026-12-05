@@ -126,7 +126,7 @@ func TestMetadataSchemaRendersForEverySupportedORMDialect(t *testing.T) {
 				t.Fatalf("migrations=%#v", migrations)
 			}
 			localizationDDL := migrations[0].Statements[0]
-			for _, requiredFragment := range []string{"_metadata_localized_texts", "workspace_id", "entity_type", "entity_key", "property", "locale"} {
+			for _, requiredFragment := range []string{"_metadata_localized_texts", "tenant_id", "entity_type", "entity_key", "property", "locale"} {
 				if !strings.Contains(localizationDDL, requiredFragment) {
 					t.Fatalf("%s localization DDL missing %q: %s", driver, requiredFragment, localizationDDL)
 				}
@@ -141,37 +141,37 @@ func TestMetadataSchemaRendersForEverySupportedORMDialect(t *testing.T) {
 	}
 }
 
-func TestLocalizedTextReadPushesWorkspaceAndNoInventedOwnerRangeIntoSQL(t *testing.T) {
+func TestLocalizedTextReadPushesTenantAndNoInventedOwnerRangeIntoSQL(t *testing.T) {
 	_, store := localizedTextTestStore(t)
-	statement, args, err := store.localizedTextListStatement(metadatasdk.LocalizedTextQuery{WorkspaceID: "workspace-a", Locale: "en-US"})
+	statement, args, err := store.localizedTextListStatement(metadatasdk.LocalizedTextQuery{TenantID: "tenant-a", Locale: "en-US"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(statement, "workspace_id") || strings.Contains(statement, "owner_user_id") || strings.Contains(statement, "owner_org_id") || !reflect.DeepEqual(args, []any{"workspace-a", "en-US"}) {
+	if !strings.Contains(statement, "tenant_id") || strings.Contains(statement, "owner_user_id") || strings.Contains(statement, "owner_org_id") || !reflect.DeepEqual(args, []any{"tenant-a", "en-US"}) {
 		t.Fatalf("statement=%s args=%#v", statement, args)
 	}
 }
 
-func TestLocalizedTextSourceReplacementCannotDeleteAnotherWorkspace(t *testing.T) {
+func TestLocalizedTextSourceReplacementCannotDeleteAnotherTenant(t *testing.T) {
 	_, store := localizedTextTestStore(t)
 	first := []metadatasdk.LocalizedText{
-		{WorkspaceID: "workspace-a", EntityType: "object", EntityKey: "a", Property: "name", Locale: "en-US", Text: "A"},
-		{WorkspaceID: "workspace-b", EntityType: "object", EntityKey: "b", Property: "name", Locale: "en-US", Text: "B"},
+		{TenantID: "tenant-a", EntityType: "object", EntityKey: "a", Property: "name", Locale: "en-US", Text: "A"},
+		{TenantID: "tenant-b", EntityType: "object", EntityKey: "b", Property: "name", Locale: "en-US", Text: "B"},
 	}
 	if err := store.syncLocalizedTextRows(t.Context(), store.database, "generated", "manifest", first, time.Date(2026, 9, 3, 0, 0, 0, 0, time.UTC).UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
-	second := []metadatasdk.LocalizedText{{WorkspaceID: "workspace-a", EntityType: "object", EntityKey: "a2", Property: "name", Locale: "en-US", Text: "A2"}}
+	second := []metadatasdk.LocalizedText{{TenantID: "tenant-a", EntityType: "object", EntityKey: "a2", Property: "name", Locale: "en-US", Text: "A2"}}
 	if err := store.syncLocalizedTextRows(t.Context(), store.database, "generated", "manifest", second, time.Date(2026, 9, 3, 0, 0, 1, 0, time.UTC).UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
-	workspaceA, err := store.ListLocalizedTexts(t.Context(), metadatasdk.LocalizedTextQuery{WorkspaceID: "workspace-a"})
-	if err != nil || len(workspaceA) != 1 || workspaceA[0].EntityKey != "a2" {
-		t.Fatalf("workspace-a values=%#v err=%v", workspaceA, err)
+	tenantA, err := store.ListLocalizedTexts(t.Context(), metadatasdk.LocalizedTextQuery{TenantID: "tenant-a"})
+	if err != nil || len(tenantA) != 1 || tenantA[0].EntityKey != "a2" {
+		t.Fatalf("tenant-a values=%#v err=%v", tenantA, err)
 	}
-	workspaceB, err := store.ListLocalizedTexts(t.Context(), metadatasdk.LocalizedTextQuery{WorkspaceID: "workspace-b"})
-	if err != nil || len(workspaceB) != 1 || workspaceB[0].EntityKey != "b" {
-		t.Fatalf("workspace-b values=%#v err=%v", workspaceB, err)
+	tenantB, err := store.ListLocalizedTexts(t.Context(), metadatasdk.LocalizedTextQuery{TenantID: "tenant-b"})
+	if err != nil || len(tenantB) != 1 || tenantB[0].EntityKey != "b" {
+		t.Fatalf("tenant-b values=%#v err=%v", tenantB, err)
 	}
 }
 
@@ -180,8 +180,8 @@ func TestProjectionLocalizedTextBatchIsAtomic(t *testing.T) {
 	err := store.SyncProjection(t.Context(), metadatasdk.ProjectionSnapshot{
 		Owner: metadatasdk.DefinitionOwnerMetadata, SchemaVersion: "1", SourceKind: "user", SourceID: "user-a",
 		LocalizedText: []metadatasdk.LocalizedText{
-			{WorkspaceID: "workspace-a", EntityType: "object", EntityKey: "valid", Property: "name", Locale: "en-US", Text: "Valid"},
-			{WorkspaceID: "workspace-a", EntityType: "object", EntityKey: "invalid", Property: "name", Locale: "en-US"},
+			{TenantID: "tenant-a", EntityType: "object", EntityKey: "valid", Property: "name", Locale: "en-US", Text: "Valid"},
+			{TenantID: "tenant-a", EntityType: "object", EntityKey: "invalid", Property: "name", Locale: "en-US"},
 		},
 	})
 	if err == nil {
@@ -196,20 +196,20 @@ func TestProjectionLocalizedTextBatchIsAtomic(t *testing.T) {
 func TestLocalizedTextResourceProjectionReplacesOnlyItsResource(t *testing.T) {
 	_, store := localizedTextTestStore(t)
 	for _, snapshot := range []metadatasdk.LocalizedTextResourceSnapshot{
-		{WorkspaceID: "workspace-a", EntityType: "role", EntityKey: "admin", SourceKind: "metadata_definition", SourceID: "role-admin", Values: []metadatasdk.LocalizedText{{Property: "name", Locale: "en-US", Text: "Admin"}}},
-		{WorkspaceID: "workspace-a", EntityType: "role", EntityKey: "viewer", SourceKind: "metadata_definition", SourceID: "role-viewer", Values: []metadatasdk.LocalizedText{{Property: "name", Locale: "en-US", Text: "Viewer"}}},
+		{TenantID: "tenant-a", EntityType: "role", EntityKey: "admin", SourceKind: "metadata_definition", SourceID: "role-admin", Values: []metadatasdk.LocalizedText{{Property: "name", Locale: "en-US", Text: "Admin"}}},
+		{TenantID: "tenant-a", EntityType: "role", EntityKey: "viewer", SourceKind: "metadata_definition", SourceID: "role-viewer", Values: []metadatasdk.LocalizedText{{Property: "name", Locale: "en-US", Text: "Viewer"}}},
 	} {
 		if err := store.ReplaceResource(t.Context(), snapshot); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := store.ReplaceResource(t.Context(), metadatasdk.LocalizedTextResourceSnapshot{
-		WorkspaceID: "workspace-a", EntityType: "role", EntityKey: "admin", SourceKind: "metadata_definition", SourceID: "role-admin-v2",
+		TenantID: "tenant-a", EntityType: "role", EntityKey: "admin", SourceKind: "metadata_definition", SourceID: "role-admin-v2",
 		Values: []metadatasdk.LocalizedText{{Property: "name", Locale: "zh-CN", Text: "管理员"}},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	values, err := store.ListLocalizedTexts(t.Context(), metadatasdk.LocalizedTextQuery{WorkspaceID: "workspace-a"})
+	values, err := store.ListLocalizedTexts(t.Context(), metadatasdk.LocalizedTextQuery{TenantID: "tenant-a"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +341,7 @@ func TestDefinitionStoreRejectsUnregisteredOwnerKindAndCrossOwnerLocalizedText(t
 		},
 		"localized_text_owner": {
 			Owner: metadatasdk.DefinitionOwnerIdentity, SchemaVersion: "1", SourceKind: "test", SourceID: "test",
-			LocalizedText: []metadatasdk.LocalizedText{{WorkspaceID: "workspace", EntityType: "role", EntityKey: "admin", Property: "name", Locale: "en-US", Text: "Admin"}},
+			LocalizedText: []metadatasdk.LocalizedText{{TenantID: "tenant", EntityType: "role", EntityKey: "admin", Property: "name", Locale: "en-US", Text: "Admin"}},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -377,7 +377,7 @@ func TestProjectionParticipatesInHostTransaction(t *testing.T) {
 	projection := metadatasdk.ProjectionSnapshot{
 		Owner: metadatasdk.DefinitionOwnerMetadata, SchemaVersion: "1", SourceKind: "generated", SourceID: "app", DefaultLocale: "en-US",
 		Definitions:   []metadatasdk.Definition{{ResourceType: "object", ResourceKey: "customer", ObjectKey: "customer", Payload: json.RawMessage(`{"key":"customer"}`)}},
-		LocalizedText: []metadatasdk.LocalizedText{{WorkspaceID: "workspace", EntityType: "object", EntityKey: "customer", Property: "name", Locale: "en-US", Text: "Customer"}},
+		LocalizedText: []metadatasdk.LocalizedText{{TenantID: "tenant", EntityType: "object", EntityKey: "customer", Property: "name", Locale: "en-US", Text: "Customer"}},
 	}
 	if err := store.SyncProjection(ctx, projection); err != nil {
 		_ = tx.Rollback()
@@ -485,28 +485,28 @@ func TestDefinitionPublicationAndDisableParticipateInHostTransaction(t *testing.
 func TestNotificationDeliveryPolicyDefinitionIsRegisteredAndCASVersioned(t *testing.T) {
 	_, store := localizedTextTestStore(t)
 	created, err := store.Publish(t.Context(), metadatasdk.DefinitionPublishCommand{
-		Owner: metadatasdk.DefinitionOwnerNotification, ResourceType: "delivery_policy", ResourceKey: "workspace:workspace-1",
+		Owner: metadatasdk.DefinitionOwnerNotification, ResourceType: "delivery_policy", ResourceKey: "tenant:tenant-1",
 		ExpectedCurrentVersionID: metadatasdk.DefinitionNoCurrentVersion,
 		SchemaVersion:            "domainry-notification-delivery-policy-v1:enabled", Payload: json.RawMessage(`{"enabled":true}`),
-		SourceKind: "notification_policy", SourceID: "workspace-1", PublishedBy: "user-1",
+		SourceKind: "notification_policy", SourceID: "tenant-1", PublishedBy: "user-1",
 	})
 	if err != nil || created.CurrentVersionID == "" {
 		t.Fatalf("create Notification policy=%#v err=%v", created, err)
 	}
 	updated, err := store.Publish(t.Context(), metadatasdk.DefinitionPublishCommand{
-		Owner: metadatasdk.DefinitionOwnerNotification, ResourceType: "delivery_policy", ResourceKey: "workspace:workspace-1",
+		Owner: metadatasdk.DefinitionOwnerNotification, ResourceType: "delivery_policy", ResourceKey: "tenant:tenant-1",
 		ExpectedCurrentVersionID: created.CurrentVersionID,
 		SchemaVersion:            "domainry-notification-delivery-policy-v1:disabled", Payload: json.RawMessage(`{"enabled":false}`),
-		SourceKind: "notification_policy", SourceID: "workspace-1", PublishedBy: "user-2",
+		SourceKind: "notification_policy", SourceID: "tenant-1", PublishedBy: "user-2",
 	})
 	if err != nil || updated.CurrentVersionID == "" || updated.CurrentVersionID == created.CurrentVersionID {
 		t.Fatalf("update Notification policy=%#v err=%v", updated, err)
 	}
 	if _, err := store.Publish(t.Context(), metadatasdk.DefinitionPublishCommand{
-		Owner: metadatasdk.DefinitionOwnerNotification, ResourceType: "delivery_policy", ResourceKey: "workspace:workspace-1",
+		Owner: metadatasdk.DefinitionOwnerNotification, ResourceType: "delivery_policy", ResourceKey: "tenant:tenant-1",
 		ExpectedCurrentVersionID: created.CurrentVersionID,
 		SchemaVersion:            "domainry-notification-delivery-policy-v1:stale", Payload: json.RawMessage(`{"enabled":true}`),
-		SourceKind: "notification_policy", SourceID: "workspace-1", PublishedBy: "stale-user",
+		SourceKind: "notification_policy", SourceID: "tenant-1", PublishedBy: "stale-user",
 	}); err == nil {
 		t.Fatal("stale Notification policy revision was accepted")
 	}
@@ -517,10 +517,10 @@ func TestNotificationTemplateDefinitionKindsAreRegistered(t *testing.T) {
 	for _, resourceType := range []string{"notification_template", "notification_template_version"} {
 		t.Run(resourceType, func(t *testing.T) {
 			created, err := store.Publish(t.Context(), metadatasdk.DefinitionPublishCommand{
-				Owner: metadatasdk.DefinitionOwnerNotification, ResourceType: resourceType, ResourceKey: "workspace:workspace-1:template:welcome",
+				Owner: metadatasdk.DefinitionOwnerNotification, ResourceType: resourceType, ResourceKey: "tenant:tenant-1:template:welcome",
 				ExpectedCurrentVersionID: metadatasdk.DefinitionNoCurrentVersion,
 				SchemaVersion:            "domainry-notification-" + resourceType + "-v1:initial", Payload: json.RawMessage(`{"key":"welcome"}`),
-				SourceKind: "notification_template", SourceID: "workspace-1", PublishedBy: "user-1",
+				SourceKind: "notification_template", SourceID: "tenant-1", PublishedBy: "user-1",
 			})
 			if err != nil || created.CurrentVersionID == "" {
 				t.Fatalf("create %s=%#v err=%v", resourceType, created, err)
@@ -532,32 +532,32 @@ func TestNotificationTemplateDefinitionKindsAreRegistered(t *testing.T) {
 func TestLifecycleRetentionPolicyDefinitionIsRegisteredAndVersioned(t *testing.T) {
 	database, store := localizedTextTestStore(t)
 	created, err := store.Publish(t.Context(), metadatasdk.DefinitionPublishCommand{
-		Owner: metadatasdk.DefinitionOwnerLifecycle, ResourceType: "retention_policy", ResourceKey: "workspace:abc:retention-policy:def",
+		Owner: metadatasdk.DefinitionOwnerLifecycle, ResourceType: "retention_policy", ResourceKey: "tenant:abc:retention-policy:def",
 		ExpectedCurrentVersionID: metadatasdk.DefinitionNoCurrentVersion,
 		SchemaVersion:            "domainry-lifecycle-retention-policy-v1:revision:1", Payload: json.RawMessage(`{"revision":1}`),
-		SourceKind: "lifecycle_retention_policy", SourceID: "workspace-1", PublishedBy: "user-1",
+		SourceKind: "lifecycle_retention_policy", SourceID: "tenant-1", PublishedBy: "user-1",
 	})
 	if err != nil || created.CurrentVersionID == "" {
 		t.Fatalf("create Lifecycle retention policy=%#v err=%v", created, err)
 	}
 	updated, err := store.Publish(t.Context(), metadatasdk.DefinitionPublishCommand{
-		Owner: metadatasdk.DefinitionOwnerLifecycle, ResourceType: "retention_policy", ResourceKey: "workspace:abc:retention-policy:def",
+		Owner: metadatasdk.DefinitionOwnerLifecycle, ResourceType: "retention_policy", ResourceKey: "tenant:abc:retention-policy:def",
 		ExpectedCurrentVersionID: created.CurrentVersionID,
 		SchemaVersion:            "domainry-lifecycle-retention-policy-v1:revision:2", Payload: json.RawMessage(`{"revision":2}`),
-		SourceKind: "lifecycle_retention_policy", SourceID: "workspace-1", PublishedBy: "user-2",
+		SourceKind: "lifecycle_retention_policy", SourceID: "tenant-1", PublishedBy: "user-2",
 	})
 	if err != nil || updated.CurrentVersionID == "" || updated.CurrentVersionID == created.CurrentVersionID {
 		t.Fatalf("update Lifecycle retention policy=%#v err=%v", updated, err)
 	}
 	var history int
-	if err := database.QueryRow(`SELECT COUNT(*) FROM _definition_versions WHERE owner = ? AND kind = ? AND definition_key = ?`, metadatasdk.DefinitionOwnerLifecycle, "retention_policy", "workspace:abc:retention-policy:def").Scan(&history); err != nil || history != 2 {
+	if err := database.QueryRow(`SELECT COUNT(*) FROM _definition_versions WHERE owner = ? AND kind = ? AND definition_key = ?`, metadatasdk.DefinitionOwnerLifecycle, "retention_policy", "tenant:abc:retention-policy:def").Scan(&history); err != nil || history != 2 {
 		t.Fatalf("Lifecycle retention policy history=%d err=%v", history, err)
 	}
 	if _, err := store.Publish(t.Context(), metadatasdk.DefinitionPublishCommand{
-		Owner: metadatasdk.DefinitionOwnerLifecycle, ResourceType: "retention_policy", ResourceKey: "workspace:abc:retention-policy:def",
+		Owner: metadatasdk.DefinitionOwnerLifecycle, ResourceType: "retention_policy", ResourceKey: "tenant:abc:retention-policy:def",
 		ExpectedCurrentVersionID: created.CurrentVersionID,
 		SchemaVersion:            "domainry-lifecycle-retention-policy-v1:revision:3", Payload: json.RawMessage(`{"revision":3}`),
-		SourceKind: "lifecycle_retention_policy", SourceID: "workspace-1", PublishedBy: "stale-user",
+		SourceKind: "lifecycle_retention_policy", SourceID: "tenant-1", PublishedBy: "stale-user",
 	}); err == nil {
 		t.Fatal("stale Lifecycle retention policy revision was accepted")
 	}

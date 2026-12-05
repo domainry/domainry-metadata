@@ -150,9 +150,9 @@ func projectionSnapshot(version, objectName string) metadatasdk.ProjectionSnapsh
 			{ResourceType: "dictionary", ResourceKey: "status", Name: "Status", Payload: json.RawMessage(`{"key":"status","items":[{"key":"active","label":"Active","status":"active"}]}`)},
 		},
 		LocalizedText: []metadatasdk.LocalizedText{
-			{WorkspaceID: "workspace-a", EntityType: "object", EntityKey: "customer", Property: "name", Locale: "zh-CN", Text: "客户"},
-			{WorkspaceID: "workspace-a", EntityType: "dictionary_item", EntityKey: "status.active", Property: "label", Locale: "zh-CN", Text: "启用"},
-			{WorkspaceID: "workspace-b", EntityType: "object", EntityKey: "customer", Property: "name", Locale: "zh-CN", Text: "客户 B"},
+			{TenantID: "tenant-a", EntityType: "object", EntityKey: "customer", Property: "name", Locale: "zh-CN", Text: "客户"},
+			{TenantID: "tenant-a", EntityType: "dictionary_item", EntityKey: "status.active", Property: "label", Locale: "zh-CN", Text: "启用"},
+			{TenantID: "tenant-b", EntityType: "object", EntityKey: "customer", Property: "name", Locale: "zh-CN", Text: "客户 B"},
 		},
 	}
 }
@@ -209,7 +209,7 @@ func TestPublicModuleProjectionRoundTripTransactionReplayAndReopen(t *testing.T)
 	if err != nil || len(definitions) != 1 || definitions[0].ResourceKey != "customer" {
 		t.Fatalf("definitions=%#v err=%v", definitions, err)
 	}
-	items, err := binding.Dictionaries().Items(t.Context(), metadatasdk.DictionaryItemsQuery{WorkspaceID: "workspace-a", DictionaryKey: "status", Locale: "zh-CN"})
+	items, err := binding.Dictionaries().Items(t.Context(), metadatasdk.DictionaryItemsQuery{TenantID: "tenant-a", DictionaryKey: "status", Locale: "zh-CN"})
 	if err != nil || len(items.Items) != 1 || items.Items[0].Label != "启用" {
 		t.Fatalf("dictionary items=%#v err=%v", items, err)
 	}
@@ -464,7 +464,7 @@ func metadataErrorCode(err error) string {
 	return ""
 }
 
-func TestPublicHTTPAdapterEnforcesWorkspaceAndExactAction(t *testing.T) {
+func TestPublicHTTPAdapterEnforcesTenantAndExactAction(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "metadata-authorization.db")
 	database, binding, _ := openIntegrationModule(t, path)
 	defer database.Close()
@@ -481,20 +481,20 @@ func TestPublicHTTPAdapterEnforcesWorkspaceAndExactAction(t *testing.T) {
 	}
 	handler := provider.HTTPAdapters()[0].Handler()
 
-	response := serveAuthorized(handler, "/metadata/definitions/object?workspace_id=workspace-a", exactActionPrincipal("workspace-a", "user-a", metadatasdk.ActionMetadataDefinitionsList))
+	response := serveAuthorized(handler, "/metadata/definitions/object?tenant_id=tenant-a", exactActionPrincipal("tenant-a", "user-a", metadatasdk.ActionMetadataDefinitionsList))
 	if response.Code != http.StatusOK {
 		t.Fatalf("authorized definition status=%d body=%s", response.Code, response.Body.String())
 	}
-	response = serveAuthorized(handler, "/metadata/definitions/object?workspace_id=workspace-a", exactActionPrincipal("workspace-a", "user-a", metadatasdk.ActionMetadataDefinitionsGet))
+	response = serveAuthorized(handler, "/metadata/definitions/object?tenant_id=tenant-a", exactActionPrincipal("tenant-a", "user-a", metadatasdk.ActionMetadataDefinitionsGet))
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("wrong Action status=%d body=%s", response.Code, response.Body.String())
 	}
-	response = serveAuthorized(handler, "/metadata/definitions/object?workspace_id=workspace-b", exactActionPrincipal("workspace-a", "user-a", metadatasdk.ActionMetadataDefinitionsList))
+	response = serveAuthorized(handler, "/metadata/definitions/object?tenant_id=tenant-b", exactActionPrincipal("tenant-a", "user-a", metadatasdk.ActionMetadataDefinitionsList))
 	if response.Code != http.StatusForbidden {
-		t.Fatalf("cross-workspace definition status=%d body=%s", response.Code, response.Body.String())
+		t.Fatalf("cross-tenant definition status=%d body=%s", response.Code, response.Body.String())
 	}
 
-	response = serveAuthorized(handler, "/metadata/localized-texts?workspace_id=workspace-a&locale=zh-CN", exactActionPrincipal("workspace-a", "user-a", metadatasdk.ActionMetadataLocalizedTextsList))
+	response = serveAuthorized(handler, "/metadata/localized-texts?tenant_id=tenant-a&locale=zh-CN", exactActionPrincipal("tenant-a", "user-a", metadatasdk.ActionMetadataLocalizedTextsList))
 	if response.Code != http.StatusOK {
 		t.Fatalf("localized-text status=%d body=%s", response.Code, response.Body.String())
 	}
@@ -505,11 +505,11 @@ func TestPublicHTTPAdapterEnforcesWorkspaceAndExactAction(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(payload.LocalizedTexts) != 2 {
-		t.Fatalf("workspace-a localized texts=%#v", payload.LocalizedTexts)
+		t.Fatalf("tenant-a localized texts=%#v", payload.LocalizedTexts)
 	}
 	for _, value := range payload.LocalizedTexts {
-		if value.WorkspaceID != "workspace-a" {
-			t.Fatalf("cross-workspace localized text leaked: %#v", value)
+		if value.TenantID != "tenant-a" {
+			t.Fatalf("cross-tenant localized text leaked: %#v", value)
 		}
 	}
 }
@@ -522,11 +522,11 @@ func serveAuthorized(handler http.Handler, path string, principal identitysdk.Pr
 	return response
 }
 
-func exactActionPrincipal(workspaceID, userID, permission string) identitysdk.Principal {
+func exactActionPrincipal(tenantID, userID, permission string) identitysdk.Principal {
 	separator := strings.LastIndexByte(permission, '.')
 	resource, action := identitysdk.ResourceType(permission[:separator]), identitysdk.Action(permission[separator+1:])
 	bundle := &identitysdk.AccessBundle{
-		Subject:        identitysdk.Subject{WorkspaceID: identitysdk.WorkspaceID(workspaceID), SubjectID: identitysdk.SubjectID(userID)},
+		Subject:        identitysdk.Subject{TenantID: identitysdk.TenantID(tenantID), SubjectID: identitysdk.SubjectID(userID)},
 		FunctionGrants: []identitysdk.FunctionGrant{{Resource: resource, Action: action, Effect: identitysdk.EffectAllow}},
 		DataPolicies: []identitysdk.DataPolicy{{
 			Key: permission, Resource: resource, Action: action, Effect: identitysdk.EffectAllow, DataScopes: []identitysdk.DataScope{identitysdk.DataScopeAll},
@@ -535,7 +535,7 @@ func exactActionPrincipal(workspaceID, userID, permission string) identitysdk.Pr
 	return identitysdk.Principal{
 		ContractVersion: identitysdk.PrincipalContextContractVersion,
 		Known:           true,
-		WorkspaceID:     workspaceID,
+		TenantID:        tenantID,
 		UserID:          userID,
 		AccessBundle:    bundle,
 	}

@@ -53,19 +53,19 @@ func TestProjectionTraceAndDetailUseOpaqueInstallationScopedSelector(t *testing.
 		OwnerExecutionID: executionID, ContentReference: monitoringmodel.ProjectionContentReference(executionID),
 		SpanKind: metadataTraceDetailSpanKind, OperationKey: monitoringmodel.MetadataProjectionSyncOperation,
 	}
-	principal := monitoringcontract.TraceDetailPrincipal{WorkspaceID: "workspace-a", SubjectID: "operator-a", RequestID: "0123456789abcdef0123456789abcdef"}
+	principal := monitoringcontract.TraceDetailPrincipal{TenantID: "tenant-a", SubjectID: "operator-a", RequestID: "0123456789abcdef0123456789abcdef"}
 	detail, err := store.MetadataTraceDetail(t.Context(), request, principal)
 	if err != nil || detail.ValidateFor(request) != nil {
 		t.Fatalf("detail=%+v err=%v", detail, err)
 	}
 	encoded, _ := json.Marshal(detail)
 	text := string(encoded)
-	for _, forbidden := range []string{projection.SourceID, projection.SourceKind, "private-definition-key", "Private definition name", "private-payload", "test-installation", principal.WorkspaceID, principal.SubjectID} {
+	for _, forbidden := range []string{projection.SourceID, projection.SourceKind, "private-definition-key", "Private definition name", "private-payload", "test-installation", principal.TenantID, principal.SubjectID} {
 		if strings.Contains(text, forbidden) {
 			t.Fatalf("private/internal value %q escaped into detail: %s", forbidden, text)
 		}
 	}
-	for _, required := range []string{"scope_kind", "installation", "workspace_content_included", "projected_definition_count", "status_counts", "resource_kind_counts"} {
+	for _, required := range []string{"scope_kind", "installation", "tenant_content_included", "projected_definition_count", "status_counts", "resource_kind_counts"} {
 		if !strings.Contains(text, required) {
 			t.Fatalf("authorized evidence %q missing: %s", required, text)
 		}
